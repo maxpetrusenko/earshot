@@ -2,6 +2,8 @@
 
 Turn a coding agent's finished work into a voice memo and a one-glance diagram, and get back one chat line with two tappable words that start playing the moment you tap them: Listen for the edited memo and Original for your agent's own words.
 
+<p align="center"><img src="assets/earshot-demo.gif" alt="earshot demo: a long agent reply turns into a voice memo and glanceable diagram" width="800"></p>
+
 <p align="center"><img src="assets/hero.png" srcset="assets/hero.png 1x, assets/hero@2x.png 2x" alt="A reply goes in; Listen and Original audio plus an automatic explainer image come out" width="800"></p>
 
 <p align="center"><img src="assets/brand/hero-card.png" alt="The earshot card on a phone: title, player, a top-down four-box diagram and the transcript" width="360"></p>
