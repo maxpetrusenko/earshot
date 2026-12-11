@@ -48,8 +48,17 @@ function directFetch(url: URL, init: RequestInit): Promise<Response> {
   });
 }
 
-/** fetch, except private destinations skip any configured HTTP proxy. */
+/**
+ * Inside the Claude Code sandbox (SANDBOX_RUNTIME=1, proxy in http_proxy) a direct socket is refused
+ * (connect EPERM). The sandbox proxy runs outside the sandbox and can reach the tailnet, so private
+ * hosts go through it there; NODE_USE_ENV_PROXY makes fetch use it.
+ */
+export function viaSandboxProxy(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.SANDBOX_RUNTIME === "1" && Boolean(env.http_proxy || env.HTTP_PROXY) && env.NODE_USE_ENV_PROXY === "1";
+}
+
+/** fetch, except private destinations skip any configured HTTP proxy (but not the sandbox proxy). */
 export function netFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const url = new URL(input);
-  return isPrivateHost(url.hostname) ? directFetch(url, init) : fetch(url, init);
+  return isPrivateHost(url.hostname) && !viaSandboxProxy() ? directFetch(url, init) : fetch(url, init);
 }

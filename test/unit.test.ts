@@ -253,6 +253,15 @@ describe("private hosts bypass the proxy", () => {
       expect(isPrivateHost(h), h).toBe(false);
     }
   });
+
+  it("uses the sandbox proxy for private hosts only inside the Claude Code sandbox", async () => {
+    const { viaSandboxProxy } = await import("../src/lib/net.js");
+    const proxy = "http://u:p@127.0.0.1:5000";
+    expect(viaSandboxProxy({ SANDBOX_RUNTIME: "1", http_proxy: proxy, NODE_USE_ENV_PROXY: "1" })).toBe(true);
+    expect(viaSandboxProxy({ http_proxy: proxy, NODE_USE_ENV_PROXY: "1" })).toBe(false); // vault proxy outside: go direct
+    expect(viaSandboxProxy({ SANDBOX_RUNTIME: "1", NODE_USE_ENV_PROXY: "1" })).toBe(false);
+    expect(viaSandboxProxy({ SANDBOX_RUNTIME: "1", http_proxy: proxy })).toBe(false); // fetch would not use it
+  });
 });
 
 describe("redact: reviewed gaps", () => {
