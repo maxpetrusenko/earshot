@@ -73,7 +73,7 @@ describe("director pass", () => {
     expect(html).not.toContain(DIRECTOR.intent);
     expect(html).not.toContain(DIRECTOR.first_look);
   });
-  it("prompt v6 asks for the five lines before the visual", () => {
+  it("prompt v7 asks for the five lines before the visual", () => {
     const sys = loadExplainPrompt();
     expect(sys).toContain("DIRECTOR PASS FIRST");
     expect(sys).toContain('"director"');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildExplain, loadExplainPrompt } from "../src/explain.js";
+import { EXPLAIN_PROMPT } from "../src/prompt-version.js";
 import { explainGate, MIN_DENSITY, visualDensity } from "../src/explain-gate.js";
 import { renderExplainHtml } from "../src/explain-render.js";
 import { cleanText, ExplainError, parseExplain, parseExplainAll, type ExplainSpec } from "../src/explain-schema.js";
@@ -295,6 +296,15 @@ describe("buildExplain", () => {
     expect(sys).toContain("A picture earns its place only when it shows something that text states poorly");
     expect(sys).toContain('"visuals"');
     expect(sys).toContain("OUTPUT FORMAT");
+  });
+  it("points EXPLAIN_PROMPT at visual-explainer.v7.txt and loads the sparse rules cleanly", () => {
+    expect(EXPLAIN_PROMPT.file).toBe("visual-explainer.v7.txt");
+    expect(EXPLAIN_PROMPT.version).toBe("visual-explainer.v7+format.10");
+    const sys = loadExplainPrompt();
+    expect(sys).toContain("<70-word ceiling");
+    expect(sys).toContain("35-40% open light canvas");
+    expect(sys).toContain("1 clear focal visual");
+    expect(sys).not.toContain("No empty whitespace");
   });
   it("renders a good answer in one call", async () => {
     const llm = fake(EXPLAIN_SPEC);
