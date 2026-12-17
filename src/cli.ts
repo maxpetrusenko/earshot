@@ -32,6 +32,7 @@ import { armOrcaDeadline, EXPLAIN_MIN_CHARS, finishExplain, finishPlayer, orcaLi
 import { flushTracing } from "./lib/llm-tracing.js";
 import { dryRun, executeBrief, loadPrepared, NothingUsableError } from "./run.js";
 import { startServe } from "./serve-cmd.js";
+import { assertVisualFile, attachVisualFile } from "./visual-file.js";
 
 const err = (line: string) => process.stderr.write(`${line}\n`);
 const log = (line: string) => err(`[earshot] ${line}`);
@@ -86,6 +87,7 @@ interface RunFlags {
   explain: boolean;
   explainPng?: boolean;
   visual?: boolean;
+  visualFile?: string;
   promptFile?: string;
   audio: boolean;
   json?: boolean;
@@ -156,6 +158,13 @@ async function runCommand(flags: RunFlags): Promise<number> {
   const cfg = loadConfig(flags.config);
   autoPrune(cfg);
   const input = await readInput(flags, cfg.privacy.max_input_chars);
+  if (flags.visualFile) {
+    try {
+      assertVisualFile(flags.visualFile);
+    } catch (e) {
+      throw new UsageError(e instanceof Error ? e.message : String(e));
+    }
+  }
   if (!input.text) {
     err(flags.from === "tagged" ? "earshot: no <narrate>...</narrate> block in the input." : "earshot: no input. Pipe the agent's output in, or pass --file.");
     return 2;
@@ -176,6 +185,35 @@ async function runCommand(flags: RunFlags): Promise<number> {
     process.stdout.write(asJson ? `${JSON.stringify({ listen: l.listen, listen_original: l.listen_original, card: l.card, id: l.id })}\n` : `${flags.format === "plain" ? listenLines(l) : listenMarkdown(l)}\n`);
   };
   if (inline) {
+    if (flags.visualFile) {
+      log(`visual-file attached (${flags.visualFile})`);
+      const job = startDetached(cfg, input.text, {
+        from: input.from,
+        session: flags.session,
+        title: flags.title,
+        configPath: flags.config ? resolve(flags.config) : undefined,
+        visualFile: flags.visualFile,
+        orca: { dir: scratch!, explain: false, png: false, visual: false },
+        log,
+      });
+      log(`worker pid ${job.pid}, log ${job.log}`);
+      process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), true)}\n`);
+      return 0;
+    }
+    if (cfg.visuals.mode === "visual-studio") {
+      log("visuals.mode=visual-studio: skipping legacy HTML explain card (pass --visual-file <path>)");
+      const job = startDetached(cfg, input.text, {
+        from: input.from,
+        session: flags.session,
+        title: flags.title,
+        configPath: flags.config ? resolve(flags.config) : undefined,
+        orca: { dir: scratch!, explain: false, png: false, visual: false },
+        log,
+      });
+      log(`worker pid ${job.pid}, log ${job.log}`);
+      process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), false)}\n`);
+      return 0;
+    }
     // The explain page is still made (card page, optional PNG) when the reply is long enough; it is never printed as a chat line.
     // --visual is the caller asking for a picture: the Explain line prints now and a page is guaranteed behind it.
     const explainOn = flags.sketch && flags.explain && cfg.image.type !== "none";
@@ -185,13 +223,22 @@ async function runCommand(flags: RunFlags): Promise<number> {
     log(`situation ${dec.situation}, visual ${visual ? "on" : "off"} (${dec.why})`);
     if (!flags.dryRun) recordTriggerState(flags.session, { image: visual, auto: dec.auto && visual });
     const withExplain = visual || (explainOn && input.text.length >= EXPLAIN_MIN_CHARS);
-    const job = startDetached(cfg, input.text, { from: input.from, session: flags.session, configPath: flags.config ? resolve(flags.config) : undefined, orca: { dir: scratch!, explain: withExplain, png: flags.explainPng === true, visual }, log });
+    const job = startDetached(cfg, input.text, { from: input.from, session: flags.session, title: flags.title, configPath: flags.config ? resolve(flags.config) : undefined, orca: { dir: scratch!, explain: withExplain, png: flags.explainPng === true, visual }, log });
     log(`worker pid ${job.pid}, log ${job.log}`);
     process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), visual)}\n`);
     return 0;
   }
   if (flags.detach) {
-    const job = startDetached(cfg, input.text, { from: input.from, session: flags.session, configPath: flags.config ? resolve(flags.config) : undefined, log });
+    const job = startDetached(cfg, input.text, {
+      from: input.from,
+      session: flags.session,
+      title: flags.title,
+      configPath: flags.config ? resolve(flags.config) : undefined,
+      visualFile: flags.visualFile,
+      log,
+    });
+    if (flags.visualFile) log(`visual-file attached (${flags.visualFile})`);
+    else if (cfg.visuals.mode === "visual-studio") log("visuals.mode=visual-studio: skipping legacy HTML explain card (pass --visual-file <path>)");
     log(`worker pid ${job.pid}, log ${job.log}`);
     out(await cachedBaseUrl(cfg.serve), job.prepared.meta.id);
     return 0;
@@ -203,16 +250,39 @@ async function runCommand(flags: RunFlags): Promise<number> {
     log(`${ear.words} words, ${ear.retries} retries`);
     return 0;
   }
-  const dec = decide(flags, cfg, input.text);
   const prep = prepareBrief(cfg, input.text, { from: input.from, session: flags.session, log });
+  const useVisualFile = Boolean(flags.visualFile);
+  const visualStudioMode = cfg.visuals.mode === "visual-studio";
+  const dec = useVisualFile || visualStudioMode ? null : decide(flags, cfg, input.text);
+  if (flags.visualFile) {
+    attachVisualFile(prep.meta.id, flags.visualFile, {
+      orcaDir: orca ? (orcaDir(flags.orcaDir) ?? undefined) : undefined,
+      title: flags.title,
+    });
+    log(`visual-file attached (${flags.visualFile})`);
+  } else if (visualStudioMode) {
+    log("visuals.mode=visual-studio: skipping legacy HTML explain card (pass --visual-file <path>)");
+  }
   const base = await cachedBaseUrl(cfg.serve);
   // The links go out before any work: the server streams each track while it is still being made.
   // --format orca prints its lines after the audio is complete instead.
   if (!orca) out(base, prep.meta.id);
-  if (orca) recordTriggerState(flags.session, { image: dec.visual, auto: dec.auto });
+  if (orca && dec) recordTriggerState(flags.session, { image: dec.visual, auto: dec.auto });
   let result;
   try {
-    result = await executeBrief(cfg, llm, prep, { from: input.from, session: flags.session, title: flags.title, voice: flags.voice, noSketch: !flags.sketch || !flags.explain, explain: orca, visual: orca && dec.visual, situation: dec.visual ? dec.situation : classifyReply(input.text).situation, noAudio: !flags.audio, waitForAudio: orca, log });
+    result = await executeBrief(cfg, llm, prep, {
+      from: input.from,
+      session: flags.session,
+      title: flags.title,
+      voice: flags.voice,
+      noSketch: useVisualFile || visualStudioMode ? true : !flags.sketch || !flags.explain,
+      explain: useVisualFile || visualStudioMode ? false : orca,
+      visual: useVisualFile || visualStudioMode ? false : Boolean(orca && dec?.visual),
+      situation: dec?.visual ? dec.situation : classifyReply(input.text).situation,
+      noAudio: !flags.audio,
+      waitForAudio: orca,
+      log,
+    });
   } catch (e) {
     if (e instanceof NothingUsableError) {
       err(`earshot: nothing usable was produced: ${e.message}`);
@@ -268,6 +338,7 @@ program
   .option("--explain-png", "also render the explanation as a 1080x1350 PNG next to the page (needs playwright and a Chromium)")
   .option("--visual", "force the Explain picture on (default: automatic, see visuals.auto): the Explain ::orca-visual line prints at once; the worker writes the model's image, or a deterministic what-changed card when the model draws nothing")
   .option("--no-visual", "force the Explain picture off")
+  .option("--visual-file <path>", "attach a pre-rendered visual-studio image (PNG, JPEG, WebP, or GIF) as the Explain page; skips the legacy HTML card stage")
   .option("--prompt-file <path>", "the user's latest message, so the trigger can tell when a picture was asked for (also EARSHOT_USER_PROMPT; claude-code and codex sessions are read from their transcripts)")
   .option("--no-audio", "skip the audio")
   .option("--json", "same as --format json")
@@ -339,9 +410,11 @@ program
     let playerDone = false;
     let explainDone = false;
     try {
+      const noSketch = cfg.visuals.mode === "visual-studio" || (!o.orcaExplain && existsSync(join(prep.dir, "explain.html")));
       const r = await executeBrief(cfg, createLlm(cfg.llm), prep, {
         from: prep.meta.source.from,
         title: o.title,
+        noSketch,
         log,
         ...(orca ? { explain: o.orcaExplain === true, waitForAudio: true, visual: orca.visual === true } : {}),
         onAudioReady: orca ? (async () => { playerDone = true; await finishPlayer(orca.dir, id, log, orca.written); }) : undefined,

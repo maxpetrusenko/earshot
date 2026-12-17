@@ -1,9 +1,10 @@
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { briefLinks, listenMarkdown } from "./links.js";
 import { readFileInBundle, readMeta } from "./bundle.js";
 import { explainPng } from "./explain-png.js";
 import { stackPages } from "./explain-stack.js";
-import { fitOrcaPage, orcaDir, orcaLine, pageTitle, renderPendingHtml, writeOrcaPage, type Fitted, type OrcaKind } from "./orca.js";
+import { fitOrcaPage, orcaDir, orcaFileName, orcaLine, pageTitle, renderPendingHtml, writeOrcaPage, type Fitted, type OrcaKind } from "./orca.js";
 
 /** Explainer v2 makes up to three pages per reply; each has its own file. */
 const EXPLAIN_KINDS: readonly OrcaKind[] = ["explain", "explain2", "explain3"];
@@ -58,7 +59,7 @@ export function armOrcaDeadline(job: OrcaJob, id: string, fallbackExplain: () =>
         writeOrcaPage(job.dir, id, renderPendingHtml("player", { reload: false, note: "Audio is still being made. Use the Listen link." }), "player");
         log(`orca: player not ready at ${ms} ms; wrote a note page`);
       }
-      if (job.visual && !job.written.explain) {
+      if (job.visual && !job.written.explain && !existsSync(join(job.dir, orcaFileName(id, "explain")))) {
         writeOrcaPage(job.dir, id, fallbackExplain(), "explain");
         log(`orca: explain not ready at ${ms} ms; wrote the fallback card`);
       }
@@ -104,12 +105,18 @@ export async function finishPlayer(dir: string, id: string, log: (l: string) => 
 export async function finishExplain(job: OrcaJob, id: string, htmls: string[], log: (l: string) => void): Promise<void> {
   if (job.visual && htmls.length > 0) {
     // One line is in the chat and the number of visuals was unknown when it was printed, so that one page shows them all, stacked.
-    try {
-      const page = writeOrcaPage(job.dir, id, stackPages(htmls.slice(0, EXPLAIN_KINDS.length)), "explain");
+    const existingPath = join(job.dir, orcaFileName(id, "explain"));
+    if (existsSync(existingPath)) {
       job.written.explain = true;
-      log(`orca page ${page} (${Math.min(htmls.length, EXPLAIN_KINDS.length)} visual${htmls.length > 1 ? "s" : ""})`);
-    } catch (e) {
-      log(`orca explain page failed: ${msg(e)}`);
+      log(`orca page ${orcaFileName(id, "explain")} already attached; keeping`);
+    } else {
+      try {
+        const page = writeOrcaPage(job.dir, id, stackPages(htmls.slice(0, EXPLAIN_KINDS.length)), "explain");
+        job.written.explain = true;
+        log(`orca page ${page} (${Math.min(htmls.length, EXPLAIN_KINDS.length)} visual${htmls.length > 1 ? "s" : ""})`);
+      } catch (e) {
+        log(`orca explain page failed: ${msg(e)}`);
+      }
     }
   }
   if (!job.png) return;
@@ -140,13 +147,22 @@ export async function orcaOutput(orcaFlag: string | undefined, id: string, base:
     const fit = await buildPlayer(id, log);
     const file = writeOrcaPage(dir, id, fit.html, "player");
     // Each explain page is its own display-only visual with its own headline; only a change worth a picture has any.
+    // An already-attached visual-studio page in `dir` uses a relative local image file, so keep it instead of overwriting with base64.
     const explains = EXPLAIN_KINDS.flatMap((k) => {
+      if (k === "explain") {
+        const existingFile = orcaFileName(id, k);
+        const existingPath = join(dir, existingFile);
+        if (existsSync(existingPath)) {
+          return [{ file: existingFile, html: readFileSync(existingPath, "utf8"), preattached: true }];
+        }
+      }
       const html = readFileInBundle(id, k === "explain" ? "explain.html" : `${k}.html`)?.toString("utf8");
-      return html ? [{ file: writeOrcaPage(dir, id, html, k), html }] : [];
+      return html ? [{ file: writeOrcaPage(dir, id, html, k), html, preattached: false }] : [];
     });
     log(`orca page ${file}: ${fit.bytes} bytes at ${fit.kbps}k${fit.droppedOriginal ? ", original dropped" : ""}; explain ${explains.map((x) => x.file).join(", ") || "none"}; ${Math.round(performance.now() - runStart)}ms from start to line`);
     if (png) {
       for (const x of explains) {
+        if (x.preattached) continue;
         try {
           log(`explain png ${await explainPng(x.html, join(dir, x.file.replace(/\.html$/, ".png")))}`);
         } catch (e) {
