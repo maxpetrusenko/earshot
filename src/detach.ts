@@ -6,6 +6,7 @@ import type { Config } from "./config.js";
 import { earshotHome } from "./config.js";
 import { recordWorker } from "./bundle.js";
 import { prepareBrief, type Prepared } from "./prepare.js";
+import { attachVisualFile } from "./visual-file.js";
 
 export const logsDir = () => join(earshotHome(), "logs");
 
@@ -27,8 +28,24 @@ export interface Detached {
  * stdio is a log file and the child is unref'd, so the caller (a Stop hook) can exit at once:
  * Claude Code waits for EOF on a hook's stdout and stderr, which a child holding them would delay.
  */
-export function startDetached(cfg: Config, raw: string, o: { from: string; session?: string; title?: string; evidence?: string; configPath?: string; orca?: { dir: string; explain: boolean; png: boolean; visual?: boolean }; log?: (l: string) => void }): Detached {
+export function startDetached(
+  cfg: Config,
+  raw: string,
+  o: {
+    from: string;
+    session?: string;
+    title?: string;
+    evidence?: string;
+    configPath?: string;
+    visualFile?: string;
+    orca?: { dir: string; explain: boolean; png: boolean; visual?: boolean };
+    log?: (l: string) => void;
+  },
+): Detached {
   const prepared = prepareBrief(cfg, raw, o);
+  if (o.visualFile) {
+    attachVisualFile(prepared.meta.id, o.visualFile, { orcaDir: o.orca?.dir, title: o.title });
+  }
   // No stand-in pages: Orca never re-reads a visual file that changes after it first rendered, but it retries a file that
   // does not exist yet (1.5, 4 and 10 s later). The worker writes each page once it is real, or at the read window's end.
   mkdirSync(logsDir(), { recursive: true, mode: 0o700 });
