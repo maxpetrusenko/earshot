@@ -33,8 +33,8 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * many visuals (one to three) only after the line is printed, so a line per visual would leave empty cards whenever it
  * draws fewer. Instead that one page stacks every visual the model made.
  */
-export function orcaLines(id: string, base: string, visual = false): string {
-  return [orcaLine(`earshot-${id}-player.html`), ...(visual ? [orcaLine(`earshot-${id}-explain.html`, "Explain")] : []), listenMarkdown(briefLinks(base, id))].join("\n");
+export function orcaLines(id: string, base: string, visual = false, qtreeUrl?: string): string {
+  return [orcaLine(`earshot-${id}-player.html`), ...(visual ? [orcaLine(`earshot-${id}-explain.html`, "Explain")] : []), listenMarkdown(briefLinks(base, id), qtreeUrl)].join("\n");
 }
 
 /**
@@ -135,11 +135,11 @@ export async function finishExplain(job: OrcaJob, id: string, htmls: string[], l
  * `--format orca`: the blocking form. The caller already has the finished audio, so this writes the real pages and
  * returns the lines. Links only when a page cannot be made.
  */
-export async function orcaOutput(orcaFlag: string | undefined, id: string, base: string, runStart: number, png: boolean, log: (l: string) => void): Promise<string> {
+export async function orcaOutput(orcaFlag: string | undefined, id: string, base: string, runStart: number, png: boolean, log: (l: string) => void, qtreeUrl?: string): Promise<string> {
   const links = briefLinks(base, id);
   const fallback = (why: string) => {
     log(`orca: ${why}; printing the markdown Listen line`);
-    return listenMarkdown(links);
+    return listenMarkdown(links, qtreeUrl);
   };
   const dir = orcaDir(orcaFlag);
   if (!dir) return fallback("ORCA_CHAT_SCRATCH_DIR is unset or not a writable directory");
@@ -170,7 +170,7 @@ export async function orcaOutput(orcaFlag: string | undefined, id: string, base:
         }
       }
     }
-    return [orcaLine(file), ...explains.map((x) => orcaLine(x.file, pageTitle(x.html) ?? "Explain")), listenMarkdown(links)].join("\n");
+    return [orcaLine(file), ...explains.map((x) => orcaLine(x.file, pageTitle(x.html) ?? "Explain")), listenMarkdown(links, qtreeUrl)].join("\n");
   } catch (e) {
     return fallback(msg(e));
   }

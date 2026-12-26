@@ -41,7 +41,11 @@ describe("pending pages", () => {
     expect(renderPendingHtml("explain", { reload: false })).toContain("display:none");
   });
   it("orcaLines prints the player line and the links, and never an Explain line", () => {
-    expect(orcaLines("abc", "http://h").split("\n")).toEqual(['::orca-visual{file="earshot-abc-player.html" title="Listen"}', "[Listen](http://h/b/abc/edited.mp3) \u00b7 [Original](http://h/b/abc/original.mp3)"]);
+    expect(orcaLines("abc", "http://h").split("\n")).toEqual(['::orca-visual{file="earshot-abc-player.html" title="Listen"}', "[Listen](http://h/b/abc/edited.mp3)"]);
+    expect(orcaLines("abc", "http://h", false, "https://qtree.example/t/1").split("\n")).toEqual([
+      '::orca-visual{file="earshot-abc-player.html" title="Listen"}',
+      "[Listen](http://h/b/abc/edited.mp3) \u00b7 [QTree](https://qtree.example/t/1)",
+    ]);
   });
   it("writeOrcaPage replaces a file in place and leaves no temp file", () => {
     const d = mkdtempSync(join(tmpdir(), "earshot-orca-w-"));
@@ -65,10 +69,11 @@ describe("renderPlayerHtml", () => {
     expect(html).toContain("createBufferSource");
     expect(html).toContain('{e:"AAAA",o:"BBBB"}');
   });
-  it("is one compact row: play or pause, a Listen / Original toggle, elapsed and total time", () => {
-    for (const id of ["pp", "be", "bo", "tm", "st"]) expect(html).toContain(`id="${id}"`);
+  it("is one compact row: play or pause, Listen button (no Original button), elapsed and total time", () => {
+    for (const id of ["pp", "be", "tm", "st"]) expect(html).toContain(`id="${id}"`);
     expect(html).toContain(">Listen</button>");
-    expect(html).toContain(">Original</button>");
+    expect(html).not.toContain(">Original</button>");
+    expect(html).not.toContain('id="bo"');
     expect(html).toContain("font-size:13px;padding:6px 12px");
     expect(html).not.toContain('class="ti"');
     expect(html).not.toContain("<svg");
@@ -211,7 +216,7 @@ describe("earshot run --format orca", () => {
   it("waits for the audio, writes an inline page under 512 KB and prints the visual line then the links", async () => {
     const r = await run(["--format", "orca", "--no-visual"], { ORCA_CHAT_SCRATCH_DIR: dir });
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/^::orca-visual\{file="earshot-[A-Za-z0-9]{16}-player\.html" title="Listen"\}\n\[Listen\]\(http:\/\/localhost:17778\/b\/[A-Za-z0-9]{16}\/edited\.mp3\) \u00b7 \[Original\]\(\S+\/original\.mp3\)\n$/);
+    expect(r.stdout).toMatch(/^::orca-visual\{file="earshot-[A-Za-z0-9]{16}-player\.html" title="Listen"\}\n\[Listen\]\(http:\/\/localhost:17778\/b\/[A-Za-z0-9]{16}\/edited\.mp3\)\n$/);
     expect(readdirSync(dir).filter((f) => f.endsWith("-explain.html"))).toEqual([]);
     const file = readdirSync(dir).find((f) => f.endsWith("-player.html"))!;
     expect(statSync(join(dir, file)).size).toBeLessThan(ORCA_BUDGET_BYTES);
@@ -296,7 +301,12 @@ describe("earshot run --format orca", () => {
   it("falls back to the markdown Listen line when ORCA_CHAT_SCRATCH_DIR is unset", async () => {
     const r = await run(["--format", "orca"]);
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/^\[Listen\]\(http:\/\/localhost:17778\/b\/[A-Za-z0-9]{16}\/edited\.mp3\) · \[Original\]/);
+    expect(r.stdout).toMatch(/^\[Listen\]\(http:\/\/localhost:17778\/b\/[A-Za-z0-9]{16}\/edited\.mp3\)\n$/);
+  });
+  it("appends a QTree link when --qtree-url is passed", async () => {
+    const r = await run(["--format", "auto", "--qtree-url", "https://qtree.example/r/1"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^\[Listen\]\(http:\/\/localhost:17778\/b\/[A-Za-z0-9]{16}\/edited\.mp3\) \u00b7 \[QTree\]\(https:\/\/qtree\.example\/r\/1\)\n$/);
   });
   it("falls back when the directory is not writable", async () => {
     const r = await run(["--format", "orca"], { ORCA_CHAT_SCRATCH_DIR: join(dir, "nope") });
