@@ -12,8 +12,10 @@ export function briefLinks(base: string, id: string): Links {
   return { id, listen: `${card}/edited.mp3`, listen_original: `${card}/original.mp3`, card };
 }
 
-/** The chat line: two tappable words on one line. The card link is not part of it. */
-export const listenMarkdown = (l: Pick<Links, "listen" | "listen_original">): string => `[Listen](${l.listen}) \u00b7 [Original](${l.listen_original})`;
+/** The chat line: tappable Listen link (plus optional QTree link). The card link is not part of it. */
+export const listenMarkdown = (l: Pick<Links, "listen">, qtreeUrl?: string): string =>
+  qtreeUrl ? `[Listen](${l.listen}) \u00b7 [QTree](${qtreeUrl})` : `[Listen](${l.listen})`;
 
-/** The old two-line form, for `--format plain`. */
-export const listenLines = (l: Pick<Links, "listen" | "listen_original">): string => `Listen: ${l.listen}\nOriginal: ${l.listen_original}`;
+/** Plain text form, for `--format plain`. */
+export const listenLines = (l: Pick<Links, "listen">, qtreeUrl?: string): string =>
+  qtreeUrl ? `Listen: ${l.listen}\nQTree: ${qtreeUrl}` : `Listen: ${l.listen}`;

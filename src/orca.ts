@@ -105,7 +105,7 @@ export function renderPlayerHtml(p: PageInput): string {
 <style>
 ${PAGE_CSS}
 </style></head><body tabindex="0">
-<div class="bar"><div class="ctl"><button id="pp" aria-label="Play or pause">Play</button><div class="tg" role="group" aria-label="Track">${orig ? '<button class="sel" id="be" aria-pressed="true">Listen</button><button id="bo" aria-pressed="false">Original</button>' : '<button class="sel" id="be" aria-pressed="true">Listen</button>'}</div><span id="tm">0:00 / 0:00</span></div>
+<div class="bar"><div class="ctl"><button id="pp" aria-label="Play or pause">Play</button><div class="tg" role="group" aria-label="Track"><button class="sel" id="be" aria-pressed="true">Listen</button></div><span id="tm">0:00 / 0:00</span></div>
 <div id="st">${p.note ? escapeHtml(p.note) : ""}</div></div>
 <script>
 ${PAGE_JS.replace("__AUDIO__", () => audio)}

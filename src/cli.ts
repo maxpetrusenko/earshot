@@ -93,7 +93,8 @@ interface RunFlags {
   json?: boolean;
   format?: string;
   orcaDir?: string;
-    dryRun?: boolean;
+  qtreeUrl?: string;
+  dryRun?: boolean;
   config?: string;
 }
 
@@ -182,7 +183,7 @@ async function runCommand(flags: RunFlags): Promise<number> {
   const asJson = flags.json || flags.format === "json";
   const out = (base: string, id: string) => {
     const l = briefLinks(base, id);
-    process.stdout.write(asJson ? `${JSON.stringify({ listen: l.listen, listen_original: l.listen_original, card: l.card, id: l.id })}\n` : `${flags.format === "plain" ? listenLines(l) : listenMarkdown(l)}\n`);
+    process.stdout.write(asJson ? `${JSON.stringify({ listen: l.listen, listen_original: l.listen_original, card: l.card, id: l.id })}\n` : `${flags.format === "plain" ? listenLines(l, flags.qtreeUrl) : listenMarkdown(l, flags.qtreeUrl)}\n`);
   };
   if (inline) {
     if (flags.visualFile) {
@@ -197,7 +198,7 @@ async function runCommand(flags: RunFlags): Promise<number> {
         log,
       });
       log(`worker pid ${job.pid}, log ${job.log}`);
-      process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), true)}\n`);
+      process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), true, flags.qtreeUrl)}\n`);
       return 0;
     }
     if (cfg.visuals.mode === "visual-studio") {
@@ -211,7 +212,7 @@ async function runCommand(flags: RunFlags): Promise<number> {
         log,
       });
       log(`worker pid ${job.pid}, log ${job.log}`);
-      process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), false)}\n`);
+      process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), false, flags.qtreeUrl)}\n`);
       return 0;
     }
     // The explain page is still made (card page, optional PNG) when the reply is long enough; it is never printed as a chat line.
@@ -225,7 +226,7 @@ async function runCommand(flags: RunFlags): Promise<number> {
     const withExplain = visual || (explainOn && input.text.length >= EXPLAIN_MIN_CHARS);
     const job = startDetached(cfg, input.text, { from: input.from, session: flags.session, title: flags.title, configPath: flags.config ? resolve(flags.config) : undefined, orca: { dir: scratch!, explain: withExplain, png: flags.explainPng === true, visual }, log });
     log(`worker pid ${job.pid}, log ${job.log}`);
-    process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), visual)}\n`);
+    process.stdout.write(`${orcaLines(job.prepared.meta.id, await cachedBaseUrl(cfg.serve), visual, flags.qtreeUrl)}\n`);
     return 0;
   }
   if (flags.detach) {
@@ -296,7 +297,7 @@ async function runCommand(flags: RunFlags): Promise<number> {
   log(`${meta.status} in ${meta.total_ms}ms (${timings}); bundle ${dir}`);
   log(`time to first audio: ${first}`);
   if (orca) {
-    const line = await orcaOutput(flags.orcaDir, meta.id, base, runStart, flags.explainPng === true, log);
+    const line = await orcaOutput(flags.orcaDir, meta.id, base, runStart, flags.explainPng === true, log, flags.qtreeUrl);
     process.stdout.write(`${line}\n`);
   }
   await healthCheck(base);
@@ -344,6 +345,7 @@ program
   .option("--json", "same as --format json")
   .option("--format <format>", "text (one markdown line: [Listen](...) · [Original](...)), plain (two Listen: lines), json ({listen, listen_original, card, id}) orca (wait for the audio, write an inline player page for Orca chat, print the ::orca-visual line, then the links) or auto (never waits: in Orca, stand-in player pages and the ::orca-visual lines at once and the worker fills them in; elsewhere the links at once)")
   .option("--orca-dir <path>", "where --format orca writes the page (default $ORCA_CHAT_SCRATCH_DIR)")
+  .option("--qtree-url <url>", "append a [QTree](<url>) link next to [Listen]")
   .option("--dry-run", "scrub and ear-script only; print the script")
   .option("--config <path>", "alternate config file")
   .action(async (flags: RunFlags) => {
